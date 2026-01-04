@@ -21,6 +21,7 @@ const App: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    console.debug("[App] Component mounted, checking API key");
     checkApiKey();
   }, []);
 
@@ -34,8 +35,10 @@ const App: React.FC = () => {
     try {
       // @ts-ignore
       const hasKey = await window.aistudio.hasSelectedApiKey();
+      console.debug("[App] API Key status check:", hasKey);
       setHasApiKey(hasKey);
     } catch (e) {
+      console.error("[App] Failed to check API key status:", e);
       setHasApiKey(false);
     }
   };
@@ -50,15 +53,19 @@ const App: React.FC = () => {
       { ratio: 16 / 9, value: "16:9" }
     ];
     
-    return targets.reduce((prev, curr) => 
+    const closest = targets.reduce((prev, curr) => 
       Math.abs(curr.ratio - ratio) < Math.abs(prev.ratio - ratio) ? curr : prev
     ).value;
+    
+    console.debug(`[App] Calculated aspect ratio for ${width}x${height}: ${closest}`);
+    return closest;
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
 
+    console.debug(`[App] Processing ${files.length} uploaded files`);
     Array.from(files).forEach((file: File) => {
       const reader = new FileReader();
       reader.onload = (event) => {
@@ -67,6 +74,7 @@ const App: React.FC = () => {
         
         const img = new Image();
         img.onload = () => {
+          console.debug(`[App] File processed: ${file.name} (${img.naturalWidth}x${img.naturalHeight})`);
           const newImage: ImageItem = {
             id: Math.random().toString(36).substr(2, 9),
             url: url,
@@ -84,6 +92,7 @@ const App: React.FC = () => {
   };
 
   const removeBaseImage = (id: string) => {
+    console.debug("[App] Removing base image:", id);
     setBaseImages(prev => prev.filter(img => img.id !== id));
   };
 
@@ -91,33 +100,39 @@ const App: React.FC = () => {
     // If it's a follow-up, use the previous turn's aspect ratio
     const lastSuccessTurn = [...currentTurns].reverse().find(t => t.status === 'success');
     if (lastSuccessTurn?.aspectRatio) {
+      console.debug("[App] Inheriting aspect ratio from previous turn:", lastSuccessTurn.aspectRatio);
       return lastSuccessTurn.aspectRatio;
     }
 
     // If we have uploaded images, base it on the first one
     if (baseImages.length > 0 && baseImages[0].width && baseImages[0].height) {
-      return getClosestAspectRatio(baseImages[0].width, baseImages[0].height);
+      const ratio = getClosestAspectRatio(baseImages[0].width, baseImages[0].height);
+      console.debug("[App] Using aspect ratio from context image:", ratio);
+      return ratio;
     }
 
-    // Default to square
+    console.debug("[App] Using default 1:1 aspect ratio");
     return "1:1";
   };
 
   const executeTurnGeneration = async (instruction: string, turnIndex: number, previousImage: string | null, targetRatio: AspectRatio) => {
+    console.debug(`[App] Executing turn ${turnIndex} generation`, { targetRatio });
     setIsProcessing(true);
     try {
       const result = await generateOrEditImage(instruction, baseImages, previousImage, ModelType.PRO, resolution, targetRatio);
       
+      console.debug(`[App] Turn ${turnIndex} generation success`);
       setTurns(prev => prev.map((t, idx) => 
         idx === turnIndex 
           ? { ...t, status: 'success', resultImageUrl: result.imageUrl, aspectRatio: targetRatio } 
           : t
       ));
     } catch (error: any) {
-      console.error(error);
+      console.error(`[App] Turn ${turnIndex} generation failed:`, error);
       let errorMsg = error.message || "An unexpected error occurred.";
       
       if (errorMsg.includes("Requested entity was not found")) {
+        console.warn("[App] Key error detected, resetting key status");
         setHasApiKey(false);
       }
 
@@ -136,6 +151,7 @@ const App: React.FC = () => {
     if (!currentInstruction.trim() || isProcessing) return;
 
     const instruction = currentInstruction;
+    console.debug("[App] Submitting new instruction:", instruction);
     setCurrentInstruction('');
 
     const targetRatio = determineTargetAspectRatio(turns);
@@ -155,6 +171,7 @@ const App: React.FC = () => {
   };
 
   const startEditing = (idx: number, currentText: string) => {
+    console.debug(`[App] Starting edit for turn ${idx}`);
     setEditingIndex(idx);
     setEditValue(currentText);
   };
@@ -163,6 +180,7 @@ const App: React.FC = () => {
     if (!editValue.trim() || isProcessing) return;
     
     const newInstruction = editValue;
+    console.debug(`[App] Submitting edit for turn ${idx}:`, newInstruction);
     setEditingIndex(null);
     
     const newTurns = turns.slice(0, idx + 1);
@@ -208,7 +226,10 @@ const App: React.FC = () => {
   }
 
   if (!hasApiKey) {
-    return <ApiKeyScreen onKeySelected={() => setHasApiKey(true)} />;
+    return <ApiKeyScreen onKeySelected={() => {
+      console.debug("[App] API Key selected callback triggered");
+      setHasApiKey(true);
+    }} />;
   }
 
   return (
@@ -230,7 +251,10 @@ const App: React.FC = () => {
             {(["1K", "2K", "4K"] as ImageSize[]).map((res) => (
               <button
                 key={res}
-                onClick={() => setResolution(res)}
+                onClick={() => {
+                  console.debug(`[App] Resolution changed to ${res}`);
+                  setResolution(res);
+                }}
                 className={`px-3 py-1 text-[10px] font-bold rounded-lg transition-all ${resolution === res ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
               >
                 {res}
@@ -325,7 +349,11 @@ const App: React.FC = () => {
 
             <div className="mt-auto p-4 border-t border-slate-800 flex gap-2">
               <button 
-                onClick={() => { setBaseImages([]); setTurns([]); }}
+                onClick={() => { 
+                  console.debug("[App] Session reset triggered");
+                  setBaseImages([]); 
+                  setTurns([]); 
+                }}
                 className="flex-1 py-2 text-xs font-semibold text-slate-500 hover:text-red-400 border border-slate-800 rounded-lg hover:border-red-900/30 transition-all"
               >
                 Reset Session
@@ -487,7 +515,10 @@ const App: React.FC = () => {
                 {(["1K", "2K", "4K"] as ImageSize[]).map((res) => (
                   <button
                     key={res}
-                    onClick={() => setResolution(res)}
+                    onClick={() => {
+                      console.debug(`[App] Resolution changed to ${res}`);
+                      setResolution(res);
+                    }}
                     className={`px-4 py-1.5 text-[10px] font-bold rounded-lg transition-all ${resolution === res ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
                   >
                     {res}
@@ -503,7 +534,10 @@ const App: React.FC = () => {
       {selectedImage && (
         <div 
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-          onClick={() => setSelectedImage(null)}
+          onClick={() => {
+            console.debug("[App] Closing image modal");
+            setSelectedImage(null);
+          }}
         >
           <button 
             className="absolute top-6 right-6 text-white/50 hover:text-white transition-colors"
