@@ -1,0 +1,7 @@
+{
+  "name": "NanoBanana Pro Studio",
+  "description": "An advanced image creation and editing studio powered by Gemini 3 Pro Image (Nano Banana PRO), supporting iterative edits and multi-image context.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
